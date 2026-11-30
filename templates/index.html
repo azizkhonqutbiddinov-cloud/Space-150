@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#070b20">
+<title>SPACE-150 PRO</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#18285b,#070b20 65%);color:#eef6ff;font-family:Arial,sans-serif;text-align:center;padding:14px}h1{margin:8px 0;color:#66eaff;text-shadow:0 0 18px #00cfff}#stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px auto;max-width:520px}.pill{background:#14234a;border:1px solid #2876a8;border-radius:12px;padding:8px 11px;font-size:14px}canvas{display:block;width:min(94vw,400px);height:auto;margin:12px auto;background:linear-gradient(#050b22,#101b3b);border:2px solid #43dfff;border-radius:14px;box-shadow:0 0 24px #00bde755;touch-action:none}button{border:0;border-radius:11px;padding:11px 14px;margin:4px;background:#12bfe9;color:#031322;font-weight:bold;font-size:15px}button:active{transform:scale(.96)}button.secondary{background:#263b68;color:#fff}button.gold{background:#ffd34e;color:#251800}#message{min-height:24px;color:#ffe58b;font-weight:bold}.controls{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}.panel{max-width:420px;margin:12px auto;padding:12px;background:#101b38;border:1px solid #31527e;border-radius:14px}.small{font-size:12px;color:#b9c9e8}#shop{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<h1>🚀 SPACE-150 PRO</h1>
+<div id="stats">
+ <div class="pill">Уровень: <b id="level">1</b></div>
+ <div class="pill">Очки: <b id="score">0</b></div>
+ <div class="pill">Монеты: <b id="coins">0</b></div>
+ <div class="pill">Рекорд: <b id="best">0</b></div>
+</div>
+<canvas id="game" width="400" height="600" aria-label="Игровое поле"></canvas>
+<div class="controls">
+ <button onclick="startGame()">▶ Начать / заново</button>
+ <button class="gold" onclick="useBoost()">⚡ Буст (<span id="boosts">0</span>)</button>
+</div>
+<div class="controls">
+ <button class="secondary" id="left">⬅</button><button class="secondary" id="up">⬆</button>
+ <button class="secondary" id="down">⬇</button><button class="secondary" id="right">➡</button>
+</div>
+<p id="message">Уклоняйся от астероидов и собирай монеты!</p>
+<div class="panel">
+ <b>🛸 Магазин кораблей</b>
+ <div id="shop"></div>
+ <p class="small">Покупки и рекорд сохраняются в этом браузере на этом устройстве.</p>
+</div>
+<div class="panel">
+ <b>🏆 Локальный рейтинг</b>
+ <div id="leaderboard" class="small">Пока нет результатов</div>
+</div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const $=id=>document.getElementById(id);
+const ships=[{name:'Голубой',price:0,color:'#45eaff'},{name:'Золотой',price:40,color:'#ffd34e'},{name:'Розовый',price:80,color:'#ff75ce'},{name:'Зелёный',price:120,color:'#66ff9b'},{name:'Фиолетовый',price:180,color:'#b58cff'}];
+let data=JSON.parse(localStorage.getItem('space150pro')||'{}');
+data.coins=data.coins||0;data.best=data.best||0;data.owned=data.owned||[0];data.ship=data.ship||0;data.scores=data.scores||[];
+let player={x:182,y:510,w:36,h:42,speed:5},rocks=[],money=[],particles=[],score=0,level=1,boosts=0,running=false,shield=0,slow=0,keys={},last=0,spawn=0,coinSpawn=0;
+function save(){localStorage.setItem('space150pro',JSON.stringify(data));updateUI()}
+function updateUI(){$('level').textContent=level;$('score').textContent=score;$('coins').textContent=data.coins;$('best').textContent=data.best;$('boosts').textContent=boosts}
+function drawShip(){ctx.save();ctx.translate(player.x+18,player.y+20);ctx.fillStyle=ships[data.ship].color;ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=18;ctx.beginPath();ctx.moveTo(0,-21);ctx.lineTo(-17,19);ctx.lineTo(0,11);ctx.lineTo(17,19);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-3,5,0,7);ctx.fill();ctx.restore()}
+function burst(x,y,color){for(let i=0;i<10;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:25,color})}
+function spawnRock(){let r=15+Math.random()*17;rocks.push({x:Math.random()*(400-r*2)+r,y:-r,r,v:2+Math.random()*1.5+level*.12,rot:Math.random()*6})}
+function spawnCoin(){money.push({x:18+Math.random()*364,y:-15,r:9,v:2.5+level*.08,spin:0})}
+function hit(a,b){return Math.hypot(a.x+a.w/2-b.x,a.y+a.h/2-b.y)<b.r+14}
+function startGame(){player.x=182;player.y=510;rocks=[];money=[];particles=[];score=0;level=1;boosts=0;shield=0;slow=0;spawn=0;coinSpawn=0;running=true;$('message').textContent='Полетели! Собирай монеты.';updateUI();last=performance.now();requestAnimationFrame(loop)}
+function finish(){running=false;data.best=Math.max(data.best,score);data.scores.push(score);data.scores.sort((a,b)=>b-a);data.scores=data.scores.slice(0,5);save();$('message').textContent='Игра окончена! Очки: '+score+'. Нажми «Начать / заново».';renderBoard()}
+function useBoost(){if(!running||boosts<1)return;boosts--;shield=180;slow=180;rocks=rocks.slice(0,Math.floor(rocks.length/2));burst(player.x+18,player.y+20,'#6ff');updateUI()}
+function loop(t){if(!running)return;let dt=Math.min((t-last)/16.67,2);last=t;update(dt);draw();requestAnimationFrame(loop)}
+function update(dt){if(keys.ArrowLeft||keys.left)player.x-=player.speed*dt;if(keys.ArrowRight||keys.right)player.x+=player.speed*dt;if(keys.ArrowUp||keys.up)player.y-=player.speed*dt;if(keys.ArrowDown||keys.down)player.y+=player.speed*dt;player.x=Math.max(0,Math.min(364,player.x));player.y=Math.max(0,Math.min(558,player.y));
+ spawn+=dt;coinSpawn+=dt;if(spawn>(slow?34:Math.max(13,48-level*1.4))){spawn=0;spawnRock()}if(coinSpawn>75){coinSpawn=0;spawnCoin()}
+ rocks.forEach(r=>{r.y+=r.v*dt;r.rot+=.03*dt});money.forEach(m=>{m.y+=m.v*dt;m.spin+=.08*dt});
+ for(let i=rocks.length-1;i>=0;i--){let r=rocks[i];if(r.y>620){rocks.splice(i,1);score++;continue}if(hit(player,r)){if(shield>0){rocks.splice(i,1);burst(r.x,r.y,'#66ffbb')}else{finish();return}}}
+ for(let i=money.length-1;i>=0;i--){let m=money[i];if(m.y>620){money.splice(i,1);continue}if(Math.hypot(player.x+18-m.x,player.y+20-m.y)<29){money.splice(i,1);data.coins++;score+=5;boosts=Math.min(5,boosts+1);burst(m.x,m.y,'#ffd34e');save()}}
+ particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt});particles=particles.filter(p=>p.life>0);if(shield>0)shield-=dt;if(slow>0)slow-=dt;level=Math.min(150,1+Math.floor(score/20));if(score>data.best){data.best=score;save()}updateUI()}
+function draw(){ctx.clearRect(0,0,400,600);for(let i=0;i<65;i++){let x=(i*73)%400,y=(i*131+performance.now()*.025)%600;ctx.fillStyle='#a9dfff';ctx.globalAlpha=.3+(i%4)*.15;ctx.fillRect(x,y,2,2)}ctx.globalAlpha=1;
+ rocks.forEach(r=>{ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot);ctx.fillStyle='#a75e63';ctx.strokeStyle='#ff9a9a';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<9;i++){let a=i*Math.PI*2/9,rr=r.r*(i%2?.82:1);let x=Math.cos(a)*rr,y=Math.sin(a)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()});
+ money.forEach(m=>{ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.spin);ctx.fillStyle='#ffd34e';ctx.beginPath();ctx.arc(0,0,m.r,0,7);ctx.fill();ctx.fillStyle='#805300';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.fillText('$',0,5);ctx.restore()});
+ particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/25);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4)});ctx.globalAlpha=1;drawShip();if(shield>0){ctx.strokeStyle='#68ffc4';ctx.lineWidth=3;ctx.beginPath();ctx.arc(player.x+18,player.y+20,31,0,7);ctx.stroke()}}
+function renderShop(){ $('shop').innerHTML='';ships.forEach((s,i)=>{let b=document.createElement('button');b.className='secondary';b.textContent=(data.owned.includes(i)?(data.ship===i?'✓ ':'Выбрать '):'Купить ')+s.name+(s.price?' · '+s.price+'🪙':'');b.onclick=()=>{if(data.owned.includes(i)){data.ship=i;save();renderShop()}else if(data.coins>=s.price){data.coins-=s.price;data.owned.push(i);data.ship=i;save();renderShop()}else $('message').textContent='Не хватает монет!';};$('shop').appendChild(b)})}
+function renderBoard(){$('leaderboard').textContent=data.scores.length?data.scores.map((v,i)=>(i+1)+'. '+v+' очков').join(' · '):'Пока нет результатов'}
+['left','right','up','down'].forEach(id=>{let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[id]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>keys[id]=false))});
+window.addEventListener('keydown',e=>{keys[e.key]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});window.addEventListener('keyup',e=>keys[e.key]=false);
+c.addEventListener('pointerdown',e=>{if(!running)return;let r=c.getBoundingClientRect(),x=(e.clientX-r.left)*400/r.width,y=(e.clientY-r.top)*600/r.height;player.x=Math.max(0,Math.min(364,x-18));player.y=Math.max(0,Math.min(558,y-20))});
+updateUI();renderShop();renderBoard();draw();
+</script>
+</body>
+</html>
